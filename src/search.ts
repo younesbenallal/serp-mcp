@@ -1,6 +1,8 @@
 import type { Page } from "playwright-core"
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs"
+import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import { blocked, browser, exclusive, markBlocked, touch } from "./chrome"
+import { blocked, browser, exclusive, HOME, markBlocked, touch } from "./chrome"
 import { extractSerp } from "./extract"
 
 export type SearchOptions = {
@@ -12,6 +14,7 @@ export type SearchOptions = {
 	paaAnswers?: number
 	resolveUrls?: boolean
 	pageText?: boolean
+	screenshot?: boolean
 }
 
 export const CAPTCHA =
@@ -98,6 +101,20 @@ async function resolveUrls<T>(page: Page, data: T): Promise<T> {
 	return JSON.parse(json.replace(/https:\/\/www\.google\.com\/goto\?url=[^"]+/g, (link) => real.get(link) ?? link))
 }
 
+// Full-page JPEG of the first results page, kept a week in ~/.serp-mcp/screenshots. About 300 ms and 300 KB.
+const SHOTS = join(HOME, "screenshots")
+async function screenshot(page: Page, query: string) {
+	mkdirSync(SHOTS, { recursive: true })
+	for (const file of readdirSync(SHOTS)) {
+		const path = join(SHOTS, file)
+		if (Date.now() - statSync(path).mtimeMs > 7 * 24 * 60 * 60_000) rmSync(path, { force: true })
+	}
+	const slug = query.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60)
+	const path = join(SHOTS, `${new Date().toISOString().replace(/[:.]/g, "-")}-${slug}.jpg`)
+	await page.screenshot({ path, fullPage: true, type: "jpeg", quality: 70, scale: "css" })
+	return path
+}
+
 export function search(o: SearchOptions) {
 	if (blocked()) throw new Error(CAPTCHA)
 	return exclusive(async () => {
@@ -109,6 +126,7 @@ export function search(o: SearchOptions) {
 			if (o.paaAnswers) await expandQuestions(page, o.paaAnswers)
 			const serp = await page.evaluate(extractSerp)
 			const pageText = o.pageText ? await page.locator("#rcnt").innerText() : undefined
+			const shot = o.screenshot === false ? undefined : await screenshot(page, o.query)
 			for (let p = 1; p < (o.pages ?? 1); p++) {
 				await sleep(1500 + Math.random() * 1500)
 				await load(page, searchUrl(o, p * 10))
@@ -116,7 +134,7 @@ export function search(o: SearchOptions) {
 				serp.organic.push(...organic.map((r) => ({ ...r, position: serp.organic.length + r.position })))
 			}
 			const warning = siteWarning(o.query, serp.organic)
-			const result = { query: o.query, country: o.country ?? "us", language: o.language ?? "en", location: o.location, url, warning, ...serp, page_text: pageText }
+			const result = { query: o.query, country: o.country ?? "us", language: o.language ?? "en", location: o.location, url, warning, ...serp, page_text: pageText, screenshot: shot }
 			return o.resolveUrls === false ? result : await resolveUrls(page, result)
 		} finally {
 			await page.close().catch(() => {})

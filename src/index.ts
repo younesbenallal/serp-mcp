@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
+import { readFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { z } from "zod"
 import { closeChrome, openVisible } from "./chrome"
@@ -22,6 +23,7 @@ if (command === "search") {
 			paa: { type: "string" },
 			"no-resolve": { type: "boolean" },
 			text: { type: "boolean" },
+			"no-screenshot": { type: "boolean" },
 		},
 	})
 	const result = await search({
@@ -33,6 +35,7 @@ if (command === "search") {
 		paaAnswers: Number(values.paa ?? 0),
 		resolveUrls: !values["no-resolve"],
 		pageText: values.text,
+		screenshot: !values["no-screenshot"],
 	})
 	console.log(JSON.stringify(result, null, 2))
 	process.exit(0)
@@ -52,7 +55,7 @@ server.registerTool(
 	{
 		title: "Google search",
 		description:
-			"Search Google from a background Chrome on the user's machine and get the results page as JSON: page layout, AI Overview (markdown + sources), organic results (position, title, URL, snippet, date), People Also Ask questions, related searches, ads, and every other block (local pack, videos, discussions, shopping, knowledge panel...) as heading + text + links. Searches run one at a time with a pause of a few seconds between them, so a batch of N queries takes about 5 × N seconds.",
+			"Search Google from a background Chrome on the user's machine and get the results page as JSON: page layout, AI Overview (markdown + sources), organic results (position, title, URL, snippet, date), People Also Ask questions, related searches, ads, and every other block (local pack, videos, discussions, shopping, knowledge panel...) as heading + text + links, plus a full-page screenshot of the first results page. Searches run one at a time with a pause of a few seconds between them, so a batch of N queries takes about 5 × N seconds.",
 		inputSchema: {
 			queries: z.array(z.string().min(1)).min(1).max(20).describe("Search queries, run one after the other"),
 			country: z.string().length(2).optional().describe("Country of the results (Google `gl`), ISO code such as fr, us, de. Default us"),
@@ -83,10 +86,17 @@ server.registerTool(
 				.boolean()
 				.optional()
 				.describe("Also return the visible text of the whole results page, a fallback when something is missing from the structured parts. Default false"),
+			screenshot: z
+				.boolean()
+				.optional()
+				.describe(
+					"Return a full-page screenshot of the first results page as an image (about 1,500 tokens per query) and save it as a JPEG whose path is in `screenshot`. Turn it off for large batches whose screenshots you will not look at. Default true",
+				),
 		},
 	},
 	async (input) => {
 		const results = []
+		const images = []
 		for (const query of input.queries) {
 			try {
 				const serp = await search({
@@ -98,7 +108,13 @@ server.registerTool(
 					paaAnswers: input.paa_answers,
 					resolveUrls: input.resolve_urls,
 					pageText: input.include_page_text,
+					screenshot: input.screenshot,
 				})
+				if (serp.screenshot)
+					images.push(
+						{ type: "text" as const, text: `Screenshot: ${query}` },
+						{ type: "image" as const, data: readFileSync(serp.screenshot).toString("base64"), mimeType: "image/jpeg" },
+					)
 				const kept = Object.entries(serp).filter(([key, value]) => {
 					if (Array.isArray(value) && value.length === 0) return false
 					const section = SECTIONS.find((s) => s === key)
@@ -111,7 +127,7 @@ server.registerTool(
 				if (message === CAPTCHA) break
 			}
 		}
-		return { content: [{ type: "text" as const, text: JSON.stringify(input.queries.length === 1 ? results[0] : results) }] }
+		return { content: [{ type: "text" as const, text: JSON.stringify(input.queries.length === 1 ? results[0] : results) }, ...images] }
 	},
 )
 

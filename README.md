@@ -17,6 +17,7 @@ One tool, `google_search`, returns for each query:
 - `related_searches`
 - `ads`: top, middle and bottom text ads
 - `other`: every block the parser has no dedicated shape for (local pack, videos, discussions, images, shopping, knowledge panel...), as `{ heading, text, links }`, so nothing on the page is dropped
+- `screenshot`: a full-page screenshot of the first results page, returned to the model as an image and saved as a JPEG in `~/.serp-mcp/screenshots` (kept 7 days)
 
 A results page weighs about 2 MB of HTML. The JSON is usually 10 to 25 KB.
 
@@ -53,6 +54,7 @@ A results page weighs about 2 MB of HTML. The JSON is usually 10 to 25 KB.
 | `sections` | all | Return only some parts, e.g. `["organic"]` for rank checks on large batches |
 | `resolve_urls` | `true` | Google hides most result URLs behind `google.com/goto` redirects. Each one is resolved with one light request that reads the redirect without loading the target page |
 | `include_page_text` | `false` | Add the visible text of the whole page, as a fallback |
+| `screenshot` | `true` | Full-page screenshot of the first results page (about 300 ms, 300 KB, roughly 1,500 tokens per query). Turn it off for large batches whose screenshots the model won't look at |
 
 ## Install
 
@@ -85,6 +87,8 @@ Try it from the terminal:
 ```bash
 bun run search "best crm for startups" --country us --language en --pages 2 --paa 2
 ```
+
+The terminal prints the screenshot path. `--no-screenshot` skips it.
 
 ## How it works
 

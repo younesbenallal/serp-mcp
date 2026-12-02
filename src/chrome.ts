@@ -6,7 +6,7 @@ import { homedir, platform } from "node:os"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
-const HOME = process.env.SERP_MCP_HOME ?? join(homedir(), ".serp-mcp")
+export const HOME = process.env.SERP_MCP_HOME ?? join(homedir(), ".serp-mcp")
 const PROFILE = join(HOME, "chrome-profile")
 const PORT = Number(process.env.SERP_MCP_PORT ?? 9555)
 const ENDPOINT = `http://127.0.0.1:${PORT}`
