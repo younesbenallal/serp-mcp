@@ -2,7 +2,7 @@ import type { Page } from "playwright-core"
 import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import { blocked, browser, exclusive, HOME, markBlocked, touch } from "./chrome"
+import { blocked, exclusive, HOME, markBlocked, newTab, touch } from "./chrome"
 import { extractSerp } from "./extract"
 
 export type SearchOptions = {
@@ -119,7 +119,7 @@ export function search(o: SearchOptions) {
 	if (blocked()) throw new Error(CAPTCHA)
 	return exclusive(async () => {
 		touch()
-		const page = await (await browser()).contexts()[0]!.newPage()
+		const page = await newTab()
 		try {
 			const url = searchUrl(o, 0)
 			await load(page, url)

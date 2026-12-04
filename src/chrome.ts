@@ -79,7 +79,7 @@ async function connect() {
 	throw new Error(`Chrome did not open its debugging port ${PORT}.`)
 }
 
-export function browser() {
+function browser() {
 	connecting ??= connect().then(
 		(b) => {
 			b.on("disconnected", () => (connecting = undefined))
@@ -91,6 +91,16 @@ export function browser() {
 		},
 	)
 	return connecting
+}
+
+// A background tab: Playwright's newPage() opens a window, and on macOS that brings a visible Chrome to the front.
+export async function newTab() {
+	const b = await browser()
+	const created = b.contexts()[0]!.waitForEvent("page")
+	const cdp = await b.newBrowserCDPSession()
+	await cdp.send("Target.createTarget", { url: "about:blank", background: true })
+	await cdp.detach()
+	return created
 }
 
 // A Chrome this process started closes after a while without searches, and when the process exits.
